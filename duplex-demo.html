@@ -318,7 +318,7 @@
 
   <button class="ctrl-btn" id="playBtn">⏸ 暂停</button>
   <button class="ctrl-btn" id="replayBtn">↻ 重播 90s</button>
-  <button class="ctrl-btn" id="demoJumpBtn">⚡ 直达 1.4s 急刹演示</button>
+  <button class="ctrl-btn" id="demoJumpBtn">⚡ 直达急刹演示</button>
 
   <div class="flex-between" style="gap:6px">
     <button class="ctrl-btn active" id="hw4080Btn">RTX 4080 · 631.9 t/s</button>
@@ -358,7 +358,7 @@
     </div>
     <div class="chap-pill" data-start="42">
       <div class="sec">00:42 - 01:10</div>
-      <div class="ttl">04 实机运行：1.4s 急刹</div>
+      <div class="ttl">04 实机运行：急刹演示</div>
     </div>
     <div class="chap-pill" data-start="70">
       <div class="sec">01:10 - 01:22</div>
@@ -379,7 +379,7 @@
       </div>
       <h1>用 Qwen4-35B-A3B 复刻 Skydive：<br>不需要端到端双工大模型，只需要「并行流式管线」</h1>
       <p>
-        Skydive 演示中 0.6s 边听边起手、1.4s 一句「等等，先别渲染」刹停在途动作、2.2s 闭环圈出阴影开关——
+        Skydive 演示里，时间轴 0.6s 开始起手、1.4s 一句「等等，先别渲染」刹停在途动作、2.2s 闭环圈出阴影开关——注意这些是场景时钟刻度，不是延迟；真实延迟：起手 300–450 ms、急刹 80–120 ms、改口闭环 0.5–0.8 s——
         其核心壁垒不是单个模型要吞下整段音视频联合注意力，而是 <strong>WebRTC 连续流 + 旁路打断 + 5Hz 增量动作原语 + 两阶段悬停提交</strong>。
       </p>
 
@@ -404,15 +404,15 @@
 
       <div class="grid3" style="margin-top:14px">
         <div class="arch-card fast">
-          <h4>0.6s 边听边起手</h4>
+          <h4>边听边起手 · 300–450 ms</h4>
           <p>流式 ASR 局部词 + AX 树差分触发，不等整句结束就输出聚焦/选中动作。</p>
         </div>
         <div class="arch-card hot">
-          <h4>1.4s 一句「等等」急刹</h4>
+          <h4>一句「等等」急刹 · 80–120 ms</h4>
           <p>旁路声学/关键词小模型毫秒级写 <code>INTERRUPT_FLAG</code>，两阶段门禁撤回待提交渲染。</p>
         </div>
         <div class="arch-card warm">
-          <h4>2.2s 标注与 TTS 闭环</h4>
+          <h4>改口后标注 + TTS · 0.5–0.8 s</h4>
           <p>慢思考异步补位生成圈选坐标与语音，不阻塞主执行流。</p>
         </div>
       </div>
@@ -517,7 +517,7 @@
         </div>
         <div class="arch-card">
           <h4>⑥ 慢思考异步补位</h4>
-          <p>1.4s 改口后后台重规划「圈出阴影开关」，生成透明标注坐标与 TTS，不阻塞即时刹车。</p>
+          <p>改口后后台重规划「圈出阴影开关」，生成透明标注坐标与 TTS，不阻塞即时刹车。</p>
         </div>
       </div>
 
@@ -533,7 +533,7 @@
   <section class="scene" id="scene3">
     <div class="card">
       <div class="flex-between" style="margin-bottom:10px">
-        <h2>04 · 实机运行演示：0.6s 边听边起手 → 1.4s「等等」急刹 → 2.2s 闭环</h2>
+        <h2>04 · 实机运行演示（场景时钟 0→2.2s 拉长播放）：起手 → 急刹 → 闭环</h2>
         <div>
           <span class="tag blue" id="demoClockTag">场景时钟：0.00s</span>
           <span class="tag green" id="demoStateTag">状态：监听桌面流</span>
@@ -689,7 +689,7 @@
               <tr><td style="padding:7px 4px">AX 差分/视觉触发</td><td>~40 ms</td><td>~30 ms</td></tr>
               <tr><td style="padding:7px 4px">15-token 动作解码</td><td class="c-green">~24 ms</td><td class="c-green">~12–22 ms</td></tr>
               <tr><td style="padding:7px 4px">本地输入注入</td><td>~20 ms</td><td>~15 ms</td></tr>
-              <tr><td style="padding:7px 4px;font-weight:700">0.6s 边听边起手</td><td class="c-cyan">~320–450 ms</td><td class="c-cyan">~260–380 ms</td></tr>
+              <tr><td style="padding:7px 4px;font-weight:700">边听边起手 · 实测延迟</td><td class="c-cyan">~320–450 ms</td><td class="c-cyan">~260–380 ms</td></tr>
               <tr><td style="padding:7px 4px">旁路打断 → 悬停撤回</td><td class="c-amber">~80–120 ms</td><td class="c-amber">~70–110 ms</td></tr>
             </tbody>
           </table>
@@ -739,7 +739,7 @@
 
       <div class="callout" style="margin-top:14px">
         <strong>最终判断：</strong>以 Qwen4-35B-A3B 在 4080 上 631.9 t/s（8路 1394 t/s）、5090 上单路 657.5 / 多路 1717+ t/s 的当前能力，
-        在任务型桌面操作场景中，<strong>反应速度、打断刹车速度、2.2s 闭环速度均与 Skydive 同一水平档位</strong>；
+        在任务型桌面操作场景中，<strong>反应速度、打断刹车速度、改口后 0.5–0.8 s 闭环速度均与 Skydive 同一水平档位</strong>；
         唯一需额外投入的是副语言/重叠语音的声学特征补强，而非模型解码算力。
       </div>
     </div>
@@ -942,14 +942,14 @@ function updateDemo(t) {
     on('act1', true);
     stateEl.textContent = '状态：边听边起手（聚焦窗口）';
     stateEl.className = 'tag cyan';
-    subEl.innerHTML = '<strong>0.60s 边听边起手：</strong>用户话还没说完，AX 差分检测到渲染按钮可见，Qwen4 输出增量动作「聚焦窗口」。';
+    subEl.innerHTML = '<strong>场景时钟 0.60s 起手：</strong>用户话还没说完，AX 差分检测到渲染按钮可见，Qwen4 输出增量动作「聚焦窗口」。';
   }
   if (st >= 0.72) {
     on('act2', true);
     // 夜景灯光点亮
     document.getElementById('svgLamp').setAttribute('fill', '#fde68a');
     document.getElementById('svgLampGlow').setAttribute('opacity', '0.95');
-    subEl.innerHTML = '<strong>0.75s 选中夜景灯光：</strong>可逆动作直行，单次 15-token 原语解码仅 ~24ms（4080 调优后）。';
+    subEl.innerHTML = '<strong>场景时钟 0.75s 选中灯光：</strong>可逆动作直行，单次 15-token 原语解码仅 ~24ms（4080 调优后）。';
   }
   if (st >= 0.90 && st < 1.38) {
     on('act3', true);
@@ -960,7 +960,7 @@ function updateDemo(t) {
     stateEl.className = 'tag amber';
     pendEl.textContent = '点击 Render 渲染（两阶段悬停中）';
     pendEl.style.color = 'var(--amber)';
-    subEl.innerHTML = '<strong>0.90s 悬停渲染按钮：</strong>「直接渲染」属不可逆动作，执行器强制进入两阶段安全门禁，不立即点下。';
+    subEl.innerHTML = '<strong>场景时钟 0.90s 悬停渲染：</strong>「直接渲染」属不可逆动作，执行器强制进入两阶段安全门禁，不立即点下。';
   }
 
   // 1.4s 语音改口「等等，先别渲染，把阴影开关圈出来」
@@ -977,7 +977,7 @@ function updateDemo(t) {
     document.getElementById('renderBtn').setAttribute('fill', '#1e3a5f');
     stateEl.textContent = '状态：⛔ 急刹取消渲染 · 保持悬停';
     stateEl.className = 'tag red';
-    subEl.innerHTML = '<strong>1.40s 一句「等等」急刹：</strong>旁路打断小模型直接写入 <code>INTERRUPT_FLAG</code>，执行器撤回待提交渲染，保持悬停，无需等待大模型重规划。';
+    subEl.innerHTML = '<strong>场景时钟 1.40s 一句「等等」急刹：</strong>旁路打断小模型直接写入 <code>INTERRUPT_FLAG</code>，执行器撤回待提交渲染，保持悬停，无需等待大模型重规划。';
   }
 
   // 1.60s 保持悬停 + 慢思考/标注补位
@@ -990,17 +990,17 @@ function updateDemo(t) {
     // 阴影开关切换视觉反馈
     document.getElementById('shadowToggle').setAttribute('cx', '148');
     document.getElementById('shadowKnob').setAttribute('fill', '#fbbf24');
-    subEl.innerHTML = '<strong>1.65s 重规划圈选：</strong>慢思考/策略层结合完整改口，在透明标注层圈出「阴影开关」，保持渲染悬停不动作。';
+    subEl.innerHTML = '<strong>场景时钟 1.65s 重规划圈选：</strong>慢思考/策略层结合完整改口，在透明标注层圈出「阴影开关」，保持渲染悬停不动作。';
   }
 
   // 2.0s TTS 闭环
   if (st >= 1.95) {
     on('actTts', true);
-    stateEl.textContent = '状态：2.2s 闭环完成';
+    stateEl.textContent = '状态：场景时钟 2.2s 闭环完成';
     stateEl.className = 'tag green';
     flagEl.textContent = '1 · 已处理（悬停保持）';
     flagEl.style.color = 'var(--amber)';
-    subEl.innerHTML = '<strong>2.20s 闭环完成：</strong>TTS 播报「已圈出开关」，渲染保持悬停；物理鼠标可随时本地接管。';
+    subEl.innerHTML = '<strong>场景时钟 2.20s 闭环完成：</strong>TTS 播报「已圈出开关」，渲染保持悬停；物理鼠标可随时本地接管。';
   }
 }
 
