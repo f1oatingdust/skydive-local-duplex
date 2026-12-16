@@ -232,7 +232,7 @@ flowchart LR
   - 单次输出限制 10–25 tokens。
 - **部署基线**：RTX 4080 16 GB，Qwen4-35B-A3B 本地推理。
   - 社区优化后基线：单流 decode **631.9 t/s**，8 路并行 **1394 t/s**；15-token 动作原语解码约 **24 ms**。
-  - 底层优化与复现脚本直接参考社区方案：<https://b23.tv/kKF0ywg>
+  - 底层优化与复现脚本直接参考社区方案：**沈三殊《1394t/s？！压榨显卡极限，千问4引擎调优黑科技！！！！》** 视频：<https://b23.tv/kKF0ywg>；作者开源的调优工具集（算子搜索、KV 压缩、分块预取等）：**<https://github.com/1314521gjy/engine-tuning-kit>**（`engine-tuning-kit`）
 - **上下文与 KV 策略**：
   - 4-bit KV 压缩与滑动窗口，只保留最近 UI 状态摘要与活跃意图；
   - 会话恢复采用分块预取（社区 patch，512K 恢复降至 5.9 s）。
@@ -405,7 +405,18 @@ skydive-local/
 
 ## 10. 社区优化与参考指针
 
-- RTX 4080 上 Qwen4-35B-A3B 推理引擎调优（单流 631.9 t/s、8 路 1394 t/s、4-bit KV、分块预取、投机解码等）直接采用社区公开方案：<https://b23.tv/kKF0ywg>。
+### 10.1 引擎调优：沈三殊 / engine-tuning-kit
+
+RTX 4080 上 Qwen4-35B-A3B 推理引擎调优（单流 631.9 t/s、8 路 1394 t/s、4-bit KV、分块预取、投机解码等）直接采用社区公开方案，出处如下：
+
+| 资源 | 链接 | 说明 |
+| --- | --- | --- |
+| 视频分享页 | <https://b23.tv/kKF0ywg> | B 站 UP 主 **沈三殊**：《1394t/s？！压榨显卡极限，千问4引擎调优黑科技！！！！》（BV1Z2UgzhEM6） |
+| GitHub 仓库 | <https://github.com/1314521gjy/engine-tuning-kit> | 作者开源的调优工具集 `engine-tuning-kit`：按本机显卡 / CPU 自动搜索专用算子、4-bit KV 压缩、分块预取等（不提供成品引擎，只提供优化工具与 skill） |
+| 作者其他发布 | <https://pan.quark.cn/s/4a7111daf573> | 视频简介中给出的夸克网盘备用下载 |
+
+### 10.2 本项目的边界
+
 - 本项目仅封装策略提示词、双工缓存与执行器 Harness，**不维护算子级分叉**。
 
 ---
