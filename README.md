@@ -21,7 +21,7 @@
 2. [核心设计原则](#2-核心设计原则)
 3. [系统总体架构](#3-系统总体架构)
 4. [双工共享时间轴缓存（核心协议）](#4-双工共享时间轴缓存核心协议)
-5. [六大模块详细设计](#5-六大模块详细设计)
+5. [模块详细设计](#5-模块详细设计)
 6. [端到端时序与状态机](#6-端到端时序与状态机)
 7. [延迟预算与性能基线](#7-延迟预算与性能基线rtx-4080)
 8. [接口协议与目录结构](#8-接口协议与目录结构)
@@ -49,12 +49,14 @@
 
 > 复刻 Skydive 体验**不需要**端到端原生双工大模型，低延迟与可控性来自系统架构。
 
-1. 连续音视频流与 AX 差分事件输入；
-2. 快慢模型分离与多路并行；
-3. 统一单调时钟的双工共享时间轴缓存；
-4. 独立旁路打断检测（80–120 ms 响应）；
-5. 两阶段提交与可抢占执行器；
-6. 物理鼠标键盘本地接管最高优先。
+1. **持续环境感知**：连续音视频流 + AX 差分 + OCR / 视觉变化检测，任何时候都在更新世界状态，而不是等用户开口才去截图；
+2. **持续决策**：5 Hz 决策 tick 常驻运行，状态无实质变化时只走廉价空转，有变化才升档到大模型；
+3. **工具可发现、可切换**：动作不是写死的原语清单，而是从运行时工具注册表（内建 provider / 应用插件 / MCP）动态发现、随窗口切换；鼠标键盘与 shell 是永远在线的底牌；
+4. 快慢模型分离与多路并行；
+5. 统一单调时钟的双工共享时间轴缓存；
+6. 独立旁路打断检测（80–120 ms 响应）；
+7. 两阶段提交与可抢占执行器；
+8. 物理鼠标键盘本地接管最高优先。
 
 ### 1.3 非目标
 
@@ -73,7 +75,10 @@
 | **旁路急刹** | 打断检测独立于主策略模型；声学粗检 40–70 ms、文本确认 80–120 ms，直接置位 `INTERRUPT_FLAG`。 |
 | **不可逆动作两阶段提交** | 聚焦 / 选中 / 悬停直行；渲染 / 删除 / 覆盖保存必须进入悬停缓冲窗，收到中断标志在 20 ms 内撤回。 |
 | **本地接管绝对优先** | 真实物理键盘 / 鼠标事件权重大于任何 Agent 动作，10 ms 内冻结 Agent 队列。 |
-| **事件触发而非逐帧 VLM** | 桌面画面靠 AX 差分、OCR、局部变化检测驱动状态更新。 |
+| **事件驱动更新，但感知常驻** | 桌面画面靠 AX 差分、OCR、局部变化检测驱动状态更新（不逐帧跑 VLM），但采集与状态图是**一直在线**的，不存在「事件到达才启动」的链路。 |
+| **工具可发现、可切换** | 策略器看到的是运行时工具清单（名称 + JSON Schema + risk 注解 + 时延估计），不是硬编码枚举。前台应用 / 窗口变化时工具集随之加入、注销或切换 provider；缺工具就按 `shell → keyboard → pointer` 回落。 |
+| **言语不写死** | 播报文本由表达层按当前意图、目标、上下文与语言实时生成；模板只作兜底，不允许出现「固定台词」。 |
+| **持续感知 + 持续决策** | 听（ASR）/ 看（视觉 + AX）/ 说（TTS）/ 做（执行器）四条流共用同一时钟同时在线；5 Hz 决策 tick 常驻，「沉默」也是合法输出（`calls: []`）。 |
 
 ---
 
@@ -139,7 +144,8 @@ flowchart LR
 3. **双工共享时间轴缓存**：统一时间戳、UI 状态图、意图、动作队列、安全标志。
 4. **Qwen4 策略器**：读取最新状态与局部语音文本，以 5 Hz 输出动作原语（聚焦、选中、悬停、取消悬停）。
 5. **抢占式安全执行器**：执行前检查中断标志与两阶段门禁，回写执行回执。
-6. **慢思考 Planner**：改口或状态大跳变后异步重规划、生成圈选坐标和 TTS 文本。
+6. **慢思考 Planner**：改口或状态大跳变后异步重规划、生成圈选坐标和播报文本。
+7. **工具层（Tool Registry）**：维护可发现、可切换的工具清单（内建鼠标键盘 / shell / AX、应用插件、外部 MCP），带 risk 注解供门禁判定，并负责工具缺失时的回落。
 
 ---
 
@@ -207,7 +213,7 @@ flowchart LR
 
 ---
 
-## 5. 六大模块详细设计
+## 5. 模块详细设计
 
 ### 5.1 感知旁路（客户端边缘层）
 
@@ -228,8 +234,8 @@ flowchart LR
 
 - **职责**：5 Hz 增量动作策略器。
   - 输入：紧凑 JSON 状态快照 + 局部语音文本 + 最近回执；
-  - 输出：1–3 个动作原语（`focus_window`、`select_light`、`hover_render`、`cancel_hover`、`request_annotation`）；
-  - 单次输出限制 10–25 tokens。
+  - 输出：1–3 个**工具调用**（tool_call，不是固定枚举）：`{"tool": "<注册表里的工具名>", "args": {...}, "risk": ...}`，工具清单由运行时按当前前台窗口动态下发（见 [§5.7](#57-工具层可发现可切换)）；
+  - 单次输出限制 10–25 tokens；`calls: []` + `stop_reason: "no_change"` 表示本 tick 选择沉默。
 - **部署基线**：RTX 4080 16 GB，Qwen4-35B-A3B 本地推理。
   - 社区优化后基线：单流 decode **631.9 t/s**，8 路并行 **1394 t/s**；15-token 动作原语解码约 **24 ms**。
   - 底层优化与复现脚本直接参考社区方案：**沈三殊《1394t/s？！压榨显卡极限，千问4引擎调优黑科技！！！！》** 视频：<https://b23.tv/kKF0ywg>；作者开源的调优工具集（算子搜索、KV 压缩、分块预取等）：**<https://github.com/1314521gjy/engine-tuning-kit>**（`engine-tuning-kit`）
@@ -246,6 +252,8 @@ flowchart LR
 | 可逆 / 低危 | 聚焦窗口、移动 / 悬停指针、选中面板、切换开关预览、绘制透明标注、TTS |
 | 不可逆 / 高危 | 点击渲染、删除对象、覆盖保存、提交表单、执行终端命令 |
 
+> 上表是 `risk` 注解的**典型映射示例**，不是硬编码清单；真实分类以工具注册表里每个工具的 `risk` 注解为准（见 [§5.7](#57-工具层可发现可切换)），未注解的工具默认按 `irreversible` 处理。
+
 **两阶段提交流程**
 
 1. `hover_buffer`：不可逆动作先悬停并进入稳定窗（300–600 ms 或语义安全窗）；
@@ -261,7 +269,7 @@ flowchart LR
 - **输出**：
   - 新意图结构；
   - 标注目标 bbox（如阴影开关）；
-  - TTS 播报短句（如「已圈出开关」）。
+  - **实时生成的播报文本**（不是固定台词）：由表达层按意图、目标名、界面上下文与用户语言 / 语气 / 长度约束生成，例如「已将阴影开关圈出」；只有在生成失败、超时或需要极速兜底时才回落到模板。
 - **耗时**：200–400 ms 生成，TTS 首包 150–300 ms；异步执行，不阻塞急刹链路。
 
 ### 5.6 本地物理接管
@@ -272,6 +280,39 @@ flowchart LR
 - 清空 Agent 待提交动作；
 - 隐藏 Agent 自定义指针，透明标注保持只读或淡出；
 - 冻结响应 < 10 ms。
+
+### 5.7 工具层：可发现、可切换
+
+**工具 = 名字 + JSON Schema + risk 注解（`reversible` / `irreversible` / `destructive`）+ 时延与成功率估计 + 当前可用性**
+
+- **三层发现来源**
+  1. **内建基础工具（永远在线）**：`pointer`（鼠标移动 / 点击 / 拖拽 / 悬停）、`keyboard`（按键 / 文本输入）、`shell`（本地命令行执行，默认 `irreversible`）、`screen`（截屏 / OCR）、`ax`（可访问性树查询与动作）；
+  2. **应用 / 窗口 provider**：前台窗口变化时自动探测——应用桥接（如 Blender 插件）、AX 动作、菜单项、快捷键表，动态注册 / 注销工具；
+  3. **外部 MCP / 插件服务**：按需拉起，`tools/list` 取清单，`tools/call` 调用。
+- **切换**：策略器每 tick 只拿到「当前可见工具子集」，清单随窗口 / 焦点 / 模式刷新；用户显式切工具集（如「用 shell 做」）时立刻生效并写入 `intent.toolset`。
+- **未发现即降级**：工具缺失或参数不符时，按 `shell → keyboard → pointer` 回落通用路径，绝不因「没有对应原语」而卡死。
+- **安全由注解驱动**：门禁不认工具名，只认 risk 注解与门禁策略；新注册工具若没写 risk，默认按 `irreversible` 处理。
+- **回执**：每次调用带 `tool_call_id`，结果写入 `receipts`，供策略器与慢思考闭环。
+
+```jsonc
+// 一次工具调用（带 risk 注解，由门禁判定是否需要两阶段悬停）
+{ "tool_call_id": "tc_0042", "tool": "shell.run", "args": { "cmd": "ls ~/Desktop" }, "risk": "irreversible" }
+```
+
+### 5.8 持续感知与持续决策（全双工内核）
+
+- **持续感知（always-on perception）**
+  - 桌面流 30 fps 只做「变化检测 + 轻量编码」，AX 差分 50–100 ms 聚合，音频 100 ms 帧流式 ASR；
+  - 世界状态 `ui_state` 带 `revision` 与置信度，任何时候都在刷新——用户没说话时也照样更新（只是不产生动作）；
+  - 静默期保活：模型权重常驻显存、KV 只留摘要，避免冷启动把 24 ms 拖成 300 ms。
+- **持续决策（always-on decision tick）**
+  - 5 Hz tick 常驻：
+    1. `ui_state.revision` 未变且无新语音 → 空转 tick（零大模型调用，成本 ≈ 0）；
+    2. 有实质变化 → 快模型短解码产出工具调用；
+    3. 复杂 / 改口 → 慢思考异步补位，结果回写 `intent`。
+  - tick 的语义只是「读最新快照 → 判断是否升档 → 输出或沉默」，因此「边听边起手」是常态而不是特例；
+  - **沉默是合法输出**：`calls: []` + `stop_reason: "no_change"`。
+- **「双」在四个方向**：听（ASR）/ 看（视觉 + AX）/ 说（TTS，可被打断）/ 做（执行器）共用同一时钟与缓存；说和做都可被 `INTERRUPT_FLAG` 或物理接管随时撤回。
 
 ---
 
@@ -357,22 +398,47 @@ sequenceDiagram
 ### 8.1 策略器输入 / 输出协议
 
 ```jsonc
-// Qwen4 5Hz 策略器输出
+// 0) 每个 tick 运行时下发给策略器的工具清单（策略器只看到这一份，内容随前台应用变化）
 {
-  "intent_version": 7,
-  "actions": [
-    { "type": "focus_window", "target": "Blender", "risk": "reversible" },
-    { "type": "select_light", "target": "night", "risk": "reversible" },
-    { "type": "hover", "target": "render_btn", "risk": "irreversible" }
+  "toolset": "blender+builtin",
+  "tools": [
+    { "name": "pointer.move",        "risk": "reversible",   "schema": { "to": "[x, y]" } },
+    { "name": "keyboard.type",       "risk": "reversible",   "schema": { "text": "string" } },
+    { "name": "shell.run",           "risk": "irreversible", "schema": { "cmd": "string", "timeout_s": "number" } },
+    { "name": "ax.focus_window",     "risk": "reversible",   "schema": { "title": "string" } },
+    { "name": "blender.set_lighting","risk": "reversible",   "schema": { "mode": "night|day" } },
+    { "name": "pointer.hover",       "risk": "irreversible", "schema": { "element_id": "string" } }
+  ]
+}
+
+// 1) Qwen4 5Hz 策略器输出：工具调用
+{
+  "intent_version": 12,
+  "progress": "切到夜景灯光",
+  "calls": [
+    { "tool": "ax.focus_window",      "args": { "title": "Blender" }, "risk": "reversible" },
+    { "tool": "blender.set_lighting", "args": { "mode": "night" },    "risk": "reversible" },
+    { "tool": "pointer.hover",        "args": { "element_id": "render_btn" }, "risk": "irreversible" }
   ],
+  "say": null,                       // 需要开口时才给，文本本身由表达层生成
   "stop_reason": "await_commit_window"
 }
 ```
+
+> `stop_reason` 等枚举是**协议层**的固定值（便于校验与回放）；**工具名 / 参数 / 台词**都不固定，由注册表与表达层在运行时给出。
 
 ### 8.2 推荐代码目录
 
 ```text
 skydive-local/
+├── tools/                     # 工具层：注册表 / 发现 / 切换 / 基础工具
+│   ├── registry/              # 工具 = 名字 + JSON Schema + risk 注解 + 时延估计
+│   ├── discover/              # AX / 应用插件 / MCP 自动发现与热插拔
+│   ├── builtin/
+│   │   ├── pointer/           # 鼠标移动 / 点击 / 悬停 / 拖拽
+│   │   ├── keyboard/          # 按键 / 文本输入
+│   │   └── shell/             # 本地命令行（默认 irreversible）
+│   └── providers/             # 各应用 provider（如 blender bridge）
 ├── client-macos/              # ScreenCaptureKit / AX / 注入 / 透明层 / TTS
 │   ├── capture/
 │   ├── ax_diff/
@@ -435,7 +501,7 @@ RTX 4080 上 Qwen4-35B-A3B 推理引擎调优（单流 631.9 t/s、8 路 1394 t/
 
 ## 12. 总结
 
-本项目通过连续音视频流、独立旁路打断、Qwen4-35B-A3B 5 Hz 增量策略、双工共享时间轴缓存、两阶段悬停门禁与异步慢思考，在单张 RTX 4080 上复刻 Skydive 的全双工桌面协作体验。
+本项目通过连续音视频流、常驻的持续感知与 5 Hz 持续决策 tick、可发现可切换的工具层（鼠标键盘 / shell / AX / 应用插件 / MCP）、独立旁路打断、Qwen4-35B-A3B 增量策略、双工共享时间轴缓存、两阶段悬停门禁与异步慢思考（含动态生成的播报文本），在单张 RTX 4080 上复刻 Skydive 的全双工桌面协作体验。
 
 **核心响应指标**
 
