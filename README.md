@@ -106,7 +106,7 @@ flowchart LR
     end
 
     subgraph Fast["极速执行通道"]
-        QWEN["Qwen4-35B-A3B (RTX 4080)<br/>5Hz 增量动作策略器"]
+        QWEN["Qwen4-35B-A3B (RTX 4080)<br/>5Hz 持续决策 tick · 工具调用"]
     end
 
     subgraph Slow["异步慢思考通道"]
@@ -125,7 +125,7 @@ flowchart LR
     MIC --> Cache
     VADB -->|高优置位 ~80ms| FLAG
     Cache --> QWEN
-    QWEN -->|增量原语 ≤5次/秒| SCHED
+    QWEN -->|工具调用 ≤5次/秒| SCHED
     FLAG -->|毫秒级抢占 <20ms| GATE
     QUEUE --> SCHED
     SCHED --> GATE
@@ -142,7 +142,7 @@ flowchart LR
 1. **客户端边缘层**：采集连续画面、AX 差分、麦克风音频；负责本地注入与透明叠加层。
 2. **旁路打断检测器**：极轻量声学 + 局部文本分类，截获改口词并直写 `INTERRUPT_FLAG`。
 3. **双工共享时间轴缓存**：统一时间戳、UI 状态图、意图、动作队列、安全标志。
-4. **Qwen4 策略器**：读取最新状态与局部语音文本，以 5 Hz 输出动作原语（聚焦、选中、悬停、取消悬停）。
+4. **Qwen4 策略器**：常驻 5 Hz 决策 tick，读取最新状态快照与局部语音文本，从当前工具清单里挑选并输出工具调用（聚焦、选中、悬停、取消悬停……）。
 5. **抢占式安全执行器**：执行前检查中断标志与两阶段门禁，回写执行回执。
 6. **慢思考 Planner**：改口或状态大跳变后异步重规划、生成圈选坐标和播报文本。
 7. **工具层（Tool Registry）**：维护可发现、可切换的工具清单（内建鼠标键盘 / shell / AX、应用插件、外部 MCP），带 risk 注解供门禁判定，并负责工具缺失时的回落。
@@ -260,7 +260,7 @@ flowchart LR
 2. 提交前检查：`interrupt.flag == 0 && local_override == false && ui_state.revision 未漂移`；
 3. 通过则注入点击并写回执；否则 20 ms 内撤回悬停、保持焦点。
 
-**回执机制**：每个动作原语带 `action_id`，执行后 20 ms 内回写成功 / 失败 / 撤回。
+**回执机制**：每次工具调用带 `tool_call_id`，执行后 20 ms 内回写成功 / 失败 / 撤回。
 
 ### 5.5 慢思考 Planner 与表达生成
 
@@ -335,11 +335,11 @@ sequenceDiagram
     U->>Cache: AX 差分：渲染按钮可见
     Note over Qwen,Exec: 边听边起手实际耗时 300–450 ms
     Cache->>Qwen: 状态快照 v2
-    Qwen->>Exec: 动作原语：focus_window (~24ms)
+    Qwen->>Exec: 工具调用：ax.focus_window (~24ms)
     Exec->>Cache: 回执：聚焦成功
-    Qwen->>Exec: 动作原语：select_night_light
+    Qwen->>Exec: 工具调用：blender.set_lighting(night)
     Exec->>Cache: 回执：已选夜景灯光
-    Qwen->>Exec: 动作原语：hover_render
+    Qwen->>Exec: 工具调用：pointer.hover(render_btn)
     Exec->>Exec: 不可逆 → 进入 hover_buffer 悬停缓冲
     Exec->>Cache: 回执：pending_render (悬停中)
 
