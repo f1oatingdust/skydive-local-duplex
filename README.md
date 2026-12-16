@@ -10,6 +10,9 @@
 | 核心模型 | Qwen4-35B-A3B（MoE 35B 总参 / 3B 激活，多模态 + 工具调用） |
 | 文档定位 | 架构设计、双工协议、状态机、延迟预算与落地实施规范 |
 
+> 🔗 **在线演示页（90 秒全双工交互演示）**：<https://f1oatingdust.github.io/skydive-local-duplex/duplex-demo.html>  
+> 本地直接打开同目录的 `duplex-demo.html` 亦可。
+
 ---
 
 ## 目录
